@@ -1,0 +1,1113 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>スマート割り勘＆家計簿（同期対応）</title>
+  <style>
+    :root {
+      --bg: #f4f6fb;
+      --card: #ffffff;
+      --text: #1b2232;
+      --muted: #647087;
+      --primary: #2563eb;
+      --primary-weak: #e8efff;
+      --ok: #059669;
+      --ok-weak: #d1fae5;
+      --warn: #d97706;
+      --danger: #dc2626;
+      --border: #e2e8f0;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .wrap { max-width: 960px; margin: 0 auto; padding: 16px; }
+    header {
+      display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+      background: var(--card); padding: 14px 18px; border-radius: var(--radius); border: 1px solid var(--border);
+    }
+    h1 { font-size: 1.15rem; margin: 0; }
+    .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .month-nav { display: flex; align-items: center; gap: 8px; }
+    button {
+      font: inherit; cursor: pointer; border: 1px solid var(--border); background: var(--card);
+      color: var(--text); border-radius: 10px; padding: 7px 12px;
+    }
+    button.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    button.ok { background: var(--ok); color: #fff; border-color: var(--ok); }
+    button.danger { color: var(--danger); border-color: #fecaca; background: #fff5f5; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .sync-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 0.8rem; padding: 5px 10px; border-radius: 999px;
+      background: var(--bg); border: 1px solid var(--border); color: var(--muted);
+    }
+    .sync-pill.connected { background: var(--ok-weak); border-color: #a7f3d0; color: var(--ok); font-weight: 600; }
+    .sync-pill.error { background: #fef2f2; border-color: #fecaca; color: var(--danger); font-weight: 600; }
+    .tabs { display: flex; gap: 8px; margin: 14px 0; }
+    .tabs button { flex: 1; padding: 10px; font-weight: 600; }
+    .tabs button.active { background: var(--primary-weak); color: var(--primary); border-color: #bfdbfe; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 16px; margin-bottom: 14px;
+    }
+    .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+    .stat { background: var(--bg); padding: 12px; border-radius: 10px; }
+    .stat .label { font-size: 0.8rem; color: var(--muted); }
+    .stat .val { font-size: 1.2rem; font-weight: 700; margin-top: 2px; }
+    .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 10px; }
+    .cal-head { text-align: center; font-size: 0.8rem; color: var(--muted); font-weight: 600; }
+    .day {
+      min-height: 70px; border: 1px solid var(--border); border-radius: 10px; padding: 6px;
+      background: #fff; text-align: left; display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .day.selected { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-weak); }
+    .day.empty { background: transparent; border-color: transparent; cursor: default; }
+    .day-amt { font-size: 0.75rem; font-weight: 700; color: var(--primary); }
+    .day-amt.settled { color: var(--ok); }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+    .list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+    .item {
+      border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
+    }
+    .badge { font-size: 0.75rem; padding: 2px 8px; border-radius: 999px; background: var(--bg); }
+    .badge.ok { background: var(--ok-weak); color: var(--ok); font-weight: 600; }
+    .bar-wrap { height: 12px; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin: 8px 0; }
+    .bar { height: 100%; background: var(--primary); transition: width 0.2s; }
+    .bar.warn { background: var(--warn); }
+    .bar.over { background: var(--danger); }
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45);
+      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 50;
+    }
+    .modal-bg.open { display: flex; }
+    .modal {
+      background: #fff; border-radius: var(--radius); max-width: 520px; width: 100%;
+      max-height: 90vh; overflow: auto; padding: 18px;
+    }
+    .field { margin-bottom: 12px; }
+    .field label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 4px; }
+    input, select {
+      width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; font: inherit;
+    }
+    .checks { display: flex; flex-wrap: wrap; gap: 8px; }
+    .check-chip {
+      display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px;
+      border: 1px solid var(--border); border-radius: 999px; font-size: 0.85rem; cursor: pointer;
+    }
+    .check-chip input { width: auto; margin: 0; }
+    .chart-box { display: flex; flex-wrap: wrap; gap: 20px; align-items: center; }
+    .toast {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      background: #1e293b; color: #fff; padding: 9px 16px; border-radius: 999px;
+      font-size: 0.88rem; opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 100;
+    }
+    .toast.show { opacity: 1; }
+    .muted { color: var(--muted); font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>スマート割り勘＆家計簿</h1>
+        <div class="muted" id="roomSubtitle">ローカル保存モード（未連携）</div>
+      </div>
+      <div class="header-actions">
+        <span class="sync-pill" id="syncStatus">ローカルのみ</span>
+        <button type="button" id="pullNowBtn">↻ 今すぐ取得</button>
+        <button type="button" id="openSyncModalBtn">☁️ 同期設定</button>
+        <div class="month-nav">
+          <button type="button" id="prevMonth">◀</button>
+          <strong id="monthLabel"></strong>
+          <button type="button" id="nextMonth">▶</button>
+          <button type="button" id="todayMonth">今月</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="tabs">
+      <button type="button" class="active" data-tab="calendar">📅 カレンダー</button>
+      <button type="button" data-tab="budget">📊 予算・グラフ</button>
+      <button type="button" data-tab="settle">💰 精算・メンバー</button>
+    </div>
+
+    <section id="tab-calendar">
+      <div class="card">
+        <div class="summary" id="calSummary"></div>
+        <div style="margin-top:12px;">
+          <div class="row"><span class="muted" id="miniBudgetText"></span><span class="muted" id="miniBudgetPct"></span></div>
+          <div class="bar-wrap"><div class="bar" id="miniBudgetBar"></div></div>
+        </div>
+        <div class="cal-grid" id="calHead"></div>
+        <div class="cal-grid" id="calGrid"></div>
+      </div>
+      <div class="card">
+        <div class="row">
+          <h2 id="selectedDayTitle" style="margin:0;font-size:1rem;"></h2>
+          <button type="button" class="primary" id="openAddModal">＋ この日の支出を追加</button>
+        </div>
+        <div class="list" id="dayExpenses"></div>
+      </div>
+    </section>
+
+    <section id="tab-budget" style="display:none;">
+      <div class="card">
+        <h2 style="margin:0 0 10px;font-size:1rem;">月の予算設定</h2>
+        <div class="row" style="align-items:flex-end;">
+          <div class="field" style="flex:1;min-width:180px;margin:0;">
+            <label for="defaultBudgetInput">毎月の基本予算（円）</label>
+            <input type="number" id="defaultBudgetInput" min="0" step="1000" />
+          </div>
+          <div class="field" style="flex:1;min-width:180px;margin:0;">
+            <label for="monthBudgetInput">この月だけの個別予算（未入力なら基本予算）</label>
+            <input type="number" id="monthBudgetInput" min="0" step="1000" placeholder="例: 120000" />
+          </div>
+          <button type="button" class="primary" id="saveBudgetBtn">予算を保存</button>
+        </div>
+        <div class="summary" id="budgetSummary" style="margin-top:12px;"></div>
+        <div class="bar-wrap"><div class="bar" id="budgetBar"></div></div>
+      </div>
+
+      <div class="card">
+        <div class="row">
+          <h2 style="margin:0;font-size:1rem;" id="chartTitle">カテゴリー別円グラフ</h2>
+          <button type="button" id="backToParentChart" style="display:none;">← 親カテゴリーに戻る</button>
+        </div>
+        <div class="chart-box" style="margin-top:12px;">
+          <svg id="donutSvg" width="220" height="220" viewBox="0 0 220 220"></svg>
+          <div id="chartLegend" style="flex:1;min-width:220px;"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 style="margin:0 0 10px;font-size:1rem;">カテゴリー＆サブカテゴリー管理</h2>
+        <div class="row" style="margin-bottom:12px;">
+          <input type="text" id="newCatEmoji" value="🛍️" style="width:68px;" />
+          <input type="text" id="newCatName" placeholder="新しい親カテゴリー（例: 交際費）" style="flex:1;min-width:160px;" />
+          <input type="color" id="newCatColor" value="#8b5cf6" style="width:52px;height:38px;padding:2px;" />
+          <button type="button" class="primary" id="addCatBtn">親を追加</button>
+        </div>
+        <div class="list" id="catManageList"></div>
+      </div>
+    </section>
+
+    <section id="tab-settle" style="display:none;">
+      <div class="card">
+        <h2 style="margin:0 0 10px;font-size:1rem;">メンバー管理</h2>
+        <div class="row">
+          <input type="text" id="newMemberName" placeholder="メンバー名（例: Aさん、Bさん）" style="flex:1;min-width:180px;" />
+          <button type="button" class="primary" id="addMemberBtn">追加</button>
+        </div>
+        <div class="checks" id="memberList" style="margin-top:10px;"></div>
+      </div>
+
+      <div class="card">
+        <div class="row">
+          <h2 style="margin:0;font-size:1rem;">月末の送金プラン（最小回数）</h2>
+          <div class="row" style="gap:6px;">
+            <button type="button" id="copySettleBtn">LINE用にコピー</button>
+            <button type="button" class="ok" id="settleAllBtn">すべて精算済みにする</button>
+          </div>
+        </div>
+        <div class="list" id="transferList"></div>
+      </div>
+
+      <div class="card">
+        <h2 style="margin:0 0 10px;font-size:1rem;">メンバー別 集計（支払額 / 本来の負担 / 差額）</h2>
+        <div class="list" id="memberStatsList"></div>
+      </div>
+
+      <div class="card">
+        <h2 style="margin:0 0 10px;font-size:1rem;">精算済み送金履歴</h2>
+        <div class="list" id="settledTransfersList"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- 支出追加・編集モーダル -->
+  <div class="modal-bg" id="expenseModal">
+    <div class="modal">
+      <h2 id="modalTitle" style="margin:0 0 12px;font-size:1.05rem;">支出を追加</h2>
+      <div class="field">
+        <label>種別</label>
+        <div class="checks">
+          <label class="check-chip"><input type="radio" name="expType" value="split" checked /> 🤝 割り勘</label>
+          <label class="check-chip"><input type="radio" name="expType" value="advance" /> 💸 立て替え</label>
+        </div>
+      </div>
+      <div class="field">
+        <label for="expTitle">項目名</label>
+        <input type="text" id="expTitle" placeholder="例: スーパー、ランチ、日用品" />
+      </div>
+      <div class="field">
+        <label for="expAmount">金額（円）</label>
+        <input type="number" id="expAmount" min="1" step="1" />
+        <div class="checks" style="margin-top:6px;">
+          <button type="button" class="quick-amt" data-add="500">+500</button>
+          <button type="button" class="quick-amt" data-add="1000">+1,000</button>
+          <button type="button" class="quick-amt" data-add="5000">+5,000</button>
+        </div>
+      </div>
+      <div class="row">
+        <div class="field" style="flex:1;min-width:140px;">
+          <label for="expCat">カテゴリー</label>
+          <select id="expCat"></select>
+        </div>
+        <div class="field" style="flex:1;min-width:140px;">
+          <label for="expSubCat">サブカテゴリー</label>
+          <select id="expSubCat"></select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="expPayer">支払った人</label>
+        <select id="expPayer"></select>
+      </div>
+      <div class="field">
+        <label>対象者（誰の分？）</label>
+        <div class="checks" id="expTargets"></div>
+        <div class="muted" id="perPersonPreview" style="margin-top:4px;"></div>
+      </div>
+      <div class="field">
+        <label class="check-chip"><input type="checkbox" id="expSettled" /> すでに精算済みとして記録する</label>
+      </div>
+      <div class="row" style="justify-content:flex-end;margin-top:14px;">
+        <button type="button" id="closeModalBtn">キャンセル</button>
+        <button type="button" class="primary" id="saveExpenseBtn">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Supabase 同期設定モーダル -->
+  <div class="modal-bg" id="syncModal">
+    <div class="modal">
+      <h2 style="margin:0 0 8px;font-size:1.05rem;">☁️ Supabase 同期設定</h2>
+      <p class="muted" style="margin:0 0 12px;">
+        2人で同じ合言葉（Room ID）を使うと、<code>app_rooms</code> テーブル経由でデータを同期します。<code>service_role</code> や <code>secret</code> キーは使わないでください。
+      </p>
+      <div class="field">
+        <label for="cfgUrl">Project URL</label>
+        <input type="url" id="cfgUrl" placeholder="https://xxxx.supabase.co" />
+      </div>
+      <div class="field">
+        <label for="cfgKey">公開キー（anon / publishable）</label>
+        <input type="password" id="cfgKey" placeholder="sb_publishable_... または eyJ..." />
+      </div>
+      <div class="field">
+        <label for="cfgTable">テーブル名</label>
+        <input type="text" id="cfgTable" placeholder="app_rooms" />
+      </div>
+      <div class="field">
+        <label for="cfgRoom">合言葉（Room ID）</label>
+        <input type="text" id="cfgRoom" placeholder="例: our-home-2026" />
+      </div>
+      <div class="field">
+        <label for="cfgPollSec">自動取得の間隔（秒・0で手動のみ）</label>
+        <input type="number" id="cfgPollSec" min="0" max="300" step="5" />
+      </div>
+      <div class="row" style="justify-content:space-between;margin-top:14px;">
+        <button type="button" class="danger" id="clearSyncCfgBtn">連携解除</button>
+        <div class="row" style="gap:6px;">
+          <button type="button" id="closeSyncModalBtn">閉じる</button>
+          <button type="button" id="uploadLocalToCloudBtn">↑ 今のデータを送信</button>
+          <button type="button" class="primary" id="saveSyncCfgBtn">保存＆接続</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'smart_warikan_kakeibo_v1';
+      const SYNC_CFG_KEY = 'smart_warikan_supabase_cfg_v1';
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      const todayKey = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+
+      const defaultConfig = () => ({
+        url: '',
+        key: '',
+        table: 'app_rooms',
+        roomId: '',
+        pollSec: 15
+      });
+
+      const defaultState = () => ({
+        currentMonth: `${now.getFullYear()}-${pad(now.getMonth() + 1)}`,
+        selectedDate: todayKey,
+        defaultBudget: 100000,
+        monthBudgets: {},
+        members: ['Aさん', 'Bさん'],
+        categories: [
+          { id: 'food', name: '食費', emoji: '🍽️', color: '#ef4444', subs: ['食材', '外食', 'カフェ代'] },
+          { id: 'daily', name: '日用雑貨', emoji: '🧻', color: '#0ea5e9', subs: ['洗剤・消耗品', '日用品'] },
+          { id: 'transport', name: '交通費', emoji: '🚃', color: '#f59e0b', subs: ['電車・バス', 'タクシー'] }
+        ],
+        expenses: [],
+        settledTransfers: {},
+        updatedAt: 0
+      });
+
+      function loadConfig() {
+        try {
+          const raw = localStorage.getItem(SYNC_CFG_KEY);
+          return Object.assign(defaultConfig(), raw ? JSON.parse(raw) : {});
+        } catch (e) {
+          return defaultConfig();
+        }
+      }
+
+      function saveConfig() {
+        try { localStorage.setItem(SYNC_CFG_KEY, JSON.stringify(syncCfg)); } catch (e) {}
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return defaultState();
+          return Object.assign(defaultState(), JSON.parse(raw));
+        } catch (e) {
+          return defaultState();
+        }
+      }
+
+      let syncCfg = loadConfig();
+      let state = loadState();
+      let editingExpenseId = null;
+      let chartParentCatId = null;
+      let pollTimer = null;
+      let isSyncing = false;
+
+      function saveLocalState() {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+      }
+
+      function toast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(toast._t);
+        toast._t = setTimeout(() => el.classList.remove('show'), 2300);
+      }
+
+      function setSyncStatus(mode, text) {
+        const el = document.getElementById('syncStatus');
+        el.className = 'sync-pill' + (mode ? ' ' + mode : '');
+        el.textContent = text;
+        const sub = document.getElementById('roomSubtitle');
+        if (hasSyncConfig()) {
+          sub.textContent = `同期ルーム: ${syncCfg.roomId}（${syncCfg.table || 'app_rooms'}）`;
+        } else {
+          sub.textContent = 'ローカル保存モード（未連携）';
+        }
+      }
+
+      function hasSyncConfig() {
+        return Boolean(syncCfg.url && syncCfg.key && syncCfg.roomId);
+      }
+
+      function normalizedRestBase() {
+        const base = syncCfg.url.trim().replace(/\/+$/, '');
+        const table = encodeURIComponent((syncCfg.table || 'app_rooms').trim());
+        return `${base}/rest/v1/${table}`;
+      }
+
+      function supabaseHeaders(extra = {}) {
+        return Object.assign({
+          'apikey': syncCfg.key.trim(),
+          'Authorization': `Bearer ${syncCfg.key.trim()}`,
+          'Content-Type': 'application/json'
+        }, extra);
+      }
+
+      async function fetchRemoteRoom() {
+        if (!hasSyncConfig()) return null;
+        const q = `room_id=eq.${encodeURIComponent(syncCfg.roomId.trim())}&select=room_id,state_json,updated_at`;
+        const res = await fetch(`${normalizedRestBase()}?${q}`, {
+          method: 'GET',
+          headers: supabaseHeaders()
+        });
+        if (!res.ok) {
+          const body = await res.text();
+          throw new Error(`取得失敗 (${res.status}): ${body.slice(0, 120)}`);
+        }
+        const rows = await res.json();
+        return Array.isArray(rows) && rows.length ? rows[0] : null;
+      }
+
+      async function upsertRemoteRoom(nextState) {
+        if (!hasSyncConfig()) return;
+        const payload = [{
+          room_id: syncCfg.roomId.trim(),
+          state_json: nextState,
+          updated_at: new Date().toISOString()
+        }];
+        const res = await fetch(`${normalizedRestBase()}?on_conflict=room_id`, {
+          method: 'POST',
+          headers: supabaseHeaders({ 'Prefer': 'resolution=merge-duplicates,return=representation' }),
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) {
+          const body = await res.text();
+          throw new Error(`送信失敗 (${res.status}): ${body.slice(0, 120)}`);
+        }
+      }
+
+      function applyRemoteState(row) {
+        if (!row || !row.state_json || typeof row.state_json !== 'object') return false;
+        const incoming = Object.assign(defaultState(), row.state_json);
+        const remoteTs = Date.parse(row.updated_at || 0) || Number(incoming.updatedAt) || 0;
+        const localTs = Number(state.updatedAt) || 0;
+        if (remoteTs === localTs && JSON.stringify(incoming.expenses) === JSON.stringify(state.expenses)) {
+          return false;
+        }
+        state = incoming;
+        state.updatedAt = remoteTs || Date.now();
+        saveLocalState();
+        return true;
+      }
+
+      async function pullFromCloud(showToast = false) {
+        if (!hasSyncConfig() || isSyncing) return;
+        isSyncing = true;
+        setSyncStatus('', '取得中...');
+        try {
+          const row = await fetchRemoteRoom();
+          if (row) {
+            const changed = applyRemoteState(row);
+            setSyncStatus('connected', '同期済み');
+            if (changed) renderAll();
+            if (showToast) toast('最新データを取得しました');
+          } else {
+            // 部屋がまだ空なら今のローカル状態を初期作成
+            state.updatedAt = Date.now();
+            saveLocalState();
+            await upsertRemoteRoom(state);
+            setSyncStatus('connected', 'ルーム作成済み');
+            if (showToast) toast('クラウドにルームを作成しました');
+          }
+        } catch (err) {
+          console.error(err);
+          setSyncStatus('error', '同期エラー');
+          if (showToast) toast(err.message || '同期に失敗しました');
+        } finally {
+          isSyncing = false;
+        }
+      }
+
+      async function commitState(toastMsg = null) {
+        state.updatedAt = Date.now();
+        saveLocalState();
+        renderAll();
+        if (!hasSyncConfig()) {
+          setSyncStatus('', 'ローカルのみ');
+          if (toastMsg) toast(toastMsg);
+          return;
+        }
+        isSyncing = true;
+        setSyncStatus('', '保存中...');
+        try {
+          await upsertRemoteRoom(state);
+          setSyncStatus('connected', '同期済み');
+          if (toastMsg) toast(toastMsg + '（同期完了）');
+        } catch (err) {
+          console.error(err);
+          setSyncStatus('error', '送信エラー');
+          toast('ローカル保存済・同期失敗: ' + (err.message || '設定を確認してください'));
+        } finally {
+          isSyncing = false;
+        }
+      }
+
+      function restartPolling() {
+        clearInterval(pollTimer);
+        const sec = Number(syncCfg.pollSec) || 0;
+        if (hasSyncConfig() && sec > 0) {
+          pollTimer = setInterval(() => {
+            if (!document.hidden) pullFromCloud(false);
+          }, sec * 1000);
+        }
+      }
+
+      function yen(n) { return '¥' + Math.round(Number(n) || 0).toLocaleString('ja-JP'); }
+      function esc(s) {
+        return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      }
+      function monthExpenses(ym = state.currentMonth) {
+        return state.expenses.filter((e) => e.date.startsWith(ym));
+      }
+      function getBudget(ym = state.currentMonth) {
+        const mb = state.monthBudgets[ym];
+        return (mb !== undefined && mb !== null && mb !== '') ? Number(mb) : Number(state.defaultBudget || 0);
+      }
+      function getCat(id) {
+        return state.categories.find((c) => c.id === id) || state.categories[0] || { id: 'other', name: 'その他', emoji: '📦', color: '#64748b', subs: ['一般'] };
+      }
+
+      function computeSettlement(ym = state.currentMonth) {
+        const list = monthExpenses(ym);
+        const paid = {}, share = {};
+        state.members.forEach((m) => { paid[m] = 0; share[m] = 0; });
+        list.forEach((e) => {
+          const amt = Number(e.amount) || 0;
+          paid[e.payer] = (paid[e.payer] || 0) + amt;
+          const targets = (e.targets && e.targets.length) ? e.targets : [e.payer];
+          const base = Math.floor(amt / targets.length);
+          let rem = amt - base * targets.length;
+          targets.forEach((t) => {
+            share[t] = (share[t] || 0) + base + (rem > 0 ? 1 : 0);
+            if (rem > 0) rem--;
+          });
+        });
+        const balance = {};
+        state.members.forEach((m) => { balance[m] = (paid[m] || 0) - (share[m] || 0); });
+        const debtors = [], creditors = [];
+        Object.entries(balance).forEach(([m, b]) => {
+          if (b < 0) debtors.push({ name: m, amt: -b });
+          else if (b > 0) creditors.push({ name: m, amt: b });
+        });
+        const transfers = [];
+        let i = 0, j = 0;
+        while (i < debtors.length && j < creditors.length) {
+          const pay = Math.min(debtors[i].amt, creditors[j].amt);
+          if (pay > 0) transfers.push({ from: debtors[i].name, to: creditors[j].name, amount: pay });
+          debtors[i].amt -= pay;
+          creditors[j].amt -= pay;
+          if (debtors[i].amt === 0) i++;
+          if (creditors[j].amt === 0) j++;
+        }
+        return { paid, share, balance, transfers };
+      }
+
+      function renderHeader() {
+        const [y, m] = state.currentMonth.split('-').map(Number);
+        document.getElementById('monthLabel').textContent = `${y}年${m}月`;
+        if (!state.selectedDate.startsWith(state.currentMonth)) {
+          state.selectedDate = `${state.currentMonth}-01`;
+        }
+        if (!hasSyncConfig()) setSyncStatus('', 'ローカルのみ');
+      }
+
+      function renderCalendar() {
+        const exps = monthExpenses();
+        const total = exps.reduce((s, e) => s + e.amount, 0);
+        const unsettled = exps.filter((e) => !e.settled).reduce((s, e) => s + e.amount, 0);
+        const settled = total - unsettled;
+        const splitCnt = exps.filter((e) => e.type === 'split').length;
+        const advCnt = exps.filter((e) => e.type === 'advance').length;
+
+        document.getElementById('calSummary').innerHTML = `
+          <div class="stat"><div class="label">今月の合計</div><div class="val">${yen(total)}</div></div>
+          <div class="stat"><div class="label">未精算 / 精算済み</div><div class="val">${yen(unsettled)} / <span style="color:var(--ok)">${yen(settled)}</span></div></div>
+          <div class="stat"><div class="label">割り勘 / 立て替え</div><div class="val">${splitCnt}件 / ${advCnt}件</div></div>
+        `;
+
+        const budget = getBudget();
+        const remain = budget - total;
+        const pct = budget > 0 ? Math.min(100, (total / budget) * 100) : 0;
+        const bar = document.getElementById('miniBudgetBar');
+        bar.style.width = pct + '%';
+        bar.className = 'bar' + (remain < 0 ? ' over' : pct >= 80 ? ' warn' : '');
+        document.getElementById('miniBudgetText').textContent = `予算 ${yen(budget)} ／ 残 ${remain >= 0 ? yen(remain) : yen(-remain) + ' 超過'}`;
+        document.getElementById('miniBudgetPct').textContent = budget > 0 ? `${Math.round((total / budget) * 100)}%` : '-';
+
+        const heads = ['日', '月', '火', '水', '木', '金', '土'];
+        document.getElementById('calHead').innerHTML = heads.map((h) => `<div class="cal-head">${h}</div>`).join('');
+
+        const [y, m] = state.currentMonth.split('-').map(Number);
+        const firstDow = new Date(y, m - 1, 1).getDay();
+        const daysInMonth = new Date(y, m, 0).getDate();
+        const byDay = {};
+        exps.forEach((e) => {
+          byDay[e.date] = byDay[e.date] || { sum: 0, allSettled: true, cnt: 0 };
+          byDay[e.date].sum += e.amount;
+          byDay[e.date].cnt += 1;
+          if (!e.settled) byDay[e.date].allSettled = false;
+        });
+
+        let html = '';
+        for (let i = 0; i < firstDow; i++) html += `<div class="day empty"></div>`;
+        for (let d = 1; d <= daysInMonth; d++) {
+          const key = `${y}-${pad(m)}-${pad(d)}`;
+          const info = byDay[key];
+          const sel = key === state.selectedDate ? ' selected' : '';
+          html += `<button type="button" class="day${sel}" data-date="${key}">
+            <span>${d}</span>
+            ${info ? `<span class="day-amt${info.allSettled ? ' settled' : ''}">${info.allSettled ? '✓ ' : ''}${yen(info.sum)}</span>` : ''}
+          </button>`;
+        }
+        const grid = document.getElementById('calGrid');
+        grid.innerHTML = html;
+        grid.querySelectorAll('button[data-date]').forEach((btn) => {
+          btn.onclick = () => { state.selectedDate = btn.dataset.date; renderCalendar(); renderDayExpenses(); };
+        });
+        renderDayExpenses();
+      }
+
+      function renderDayExpenses() {
+        document.getElementById('selectedDayTitle').textContent = `${state.selectedDate} の支出`;
+        const list = state.expenses.filter((e) => e.date === state.selectedDate);
+        const box = document.getElementById('dayExpenses');
+        if (!list.length) {
+          box.innerHTML = '<div class="muted">この日の記録はまだありません。</div>';
+          return;
+        }
+        box.innerHTML = list.map((e) => {
+          const cat = getCat(e.categoryId);
+          const targets = (e.targets || []).join('・');
+          return `<div class="item">
+            <div>
+              <strong>${esc(e.title || '支出')}</strong>
+              <span class="badge">${cat.emoji} ${esc(cat.name)}${e.subCategory ? ' / ' + esc(e.subCategory) : ''}</span>
+              <span class="badge">${e.type === 'advance' ? '立て替え' : '割り勘'}</span>
+              ${e.settled ? '<span class="badge ok">✓ 精算済み</span>' : '<span class="badge">未精算</span>'}
+              <div class="muted">${esc(e.payer)} → ${esc(targets)} の分</div>
+            </div>
+            <div class="row" style="gap:6px;">
+              <strong>${yen(e.amount)}</strong>
+              <button type="button" data-toggle-exp="${e.id}">${e.settled ? '未精算に戻す' : '精算済み'}</button>
+              <button type="button" data-edit-exp="${e.id}">編集</button>
+              <button type="button" class="danger" data-del-exp="${e.id}">削除</button>
+            </div>
+          </div>`;
+        }).join('');
+
+        box.querySelectorAll('[data-toggle-exp]').forEach((b) => {
+          b.onclick = () => {
+            const exp = state.expenses.find((x) => x.id === b.dataset.toggleExp);
+            if (exp) { exp.settled = !exp.settled; commitState('精算状態を更新しました'); }
+          };
+        });
+        box.querySelectorAll('[data-edit-exp]').forEach((b) => {
+          b.onclick = () => openExpenseModal(b.dataset.editExp);
+        });
+        box.querySelectorAll('[data-del-exp]').forEach((b) => {
+          b.onclick = () => {
+            state.expenses = state.expenses.filter((x) => x.id !== b.dataset.delExp);
+            commitState('削除しました');
+          };
+        });
+      }
+
+      function renderBudgetAndChart() {
+        document.getElementById('defaultBudgetInput').value = state.defaultBudget;
+        const mb = state.monthBudgets[state.currentMonth];
+        document.getElementById('monthBudgetInput').value = mb !== undefined ? mb : '';
+
+        const exps = monthExpenses();
+        const total = exps.reduce((s, e) => s + e.amount, 0);
+        const budget = getBudget();
+        const remain = budget - total;
+        document.getElementById('budgetSummary').innerHTML = `
+          <div class="stat"><div class="label">今月の予算</div><div class="val">${yen(budget)}</div></div>
+          <div class="stat"><div class="label">現在の使用額</div><div class="val">${yen(total)}</div></div>
+          <div class="stat"><div class="label">${remain >= 0 ? '残り使える金額' : '予算オーバー'}</div><div class="val" style="color:${remain >= 0 ? 'var(--ok)' : 'var(--danger)'}">${yen(Math.abs(remain))}</div></div>
+        `;
+        const pct = budget > 0 ? Math.min(100, (total / budget) * 100) : 0;
+        const bar = document.getElementById('budgetBar');
+        bar.style.width = pct + '%';
+        bar.className = 'bar' + (remain < 0 ? ' over' : pct >= 80 ? ' warn' : '');
+
+        const backBtn = document.getElementById('backToParentChart');
+        let slices = [];
+        if (chartParentCatId) {
+          const parent = getCat(chartParentCatId);
+          document.getElementById('chartTitle').textContent = `${parent.emoji} ${parent.name} の内訳円グラフ`;
+          backBtn.style.display = 'inline-block';
+          const map = {};
+          exps.filter((e) => e.categoryId === parent.id).forEach((e) => {
+            const k = e.subCategory || '未分類';
+            map[k] = (map[k] || 0) + e.amount;
+          });
+          const palette = ['#2563eb', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#06b6d4'];
+          slices = Object.entries(map).map(([label, val], i) => ({ label, val, color: palette[i % palette.length] }));
+        } else {
+          document.getElementById('chartTitle').textContent = 'カテゴリー別円グラフ（タップで内訳へ）';
+          backBtn.style.display = 'none';
+          const map = {};
+          exps.forEach((e) => { map[e.categoryId] = (map[e.categoryId] || 0) + e.amount; });
+          slices = Object.entries(map).map(([id, val]) => {
+            const c = getCat(id);
+            return { id, label: `${c.emoji} ${c.name}`, val, color: c.color };
+          });
+        }
+
+        const sum = slices.reduce((s, x) => s + x.val, 0);
+        const svg = document.getElementById('donutSvg');
+        const legend = document.getElementById('chartLegend');
+        if (!sum) {
+          svg.innerHTML = `<circle cx="110" cy="110" r="70" fill="none" stroke="#e2e8f0" stroke-width="32" />`;
+          legend.innerHTML = '<div class="muted">この月の支出データがありません。</div>';
+        } else {
+          const r = 70, cx = 110, cy = 110, circ = 2 * Math.PI * r;
+          let offset = 0;
+          svg.innerHTML = slices.map((s) => {
+            const len = (s.val / sum) * circ;
+            const seg = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${s.color}" stroke-width="32"
+              stroke-dasharray="${len} ${circ}" stroke-dashoffset="${-offset}" transform="rotate(-90 ${cx} ${cy})"
+              style="cursor:${s.id ? 'pointer' : 'default'}" data-drill="${s.id || ''}" />`;
+            offset += len;
+            return seg;
+          }).join('');
+          svg.querySelectorAll('[data-drill]').forEach((el) => {
+            if (el.dataset.drill) {
+              el.onclick = () => { chartParentCatId = el.dataset.drill; renderBudgetAndChart(); };
+            }
+          });
+          legend.innerHTML = slices.sort((a, b) => b.val - a.val).map((s) => `
+            <div class="item" style="${s.id ? 'cursor:pointer;' : ''}" data-drill="${s.id || ''}">
+              <span><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${s.color};margin-right:6px;"></span>${esc(s.label)}</span>
+              <strong>${yen(s.val)} (${Math.round((s.val / sum) * 100)}%)</strong>
+            </div>
+          `).join('');
+          legend.querySelectorAll('[data-drill]').forEach((el) => {
+            if (el.dataset.drill) {
+              el.onclick = () => { chartParentCatId = el.dataset.drill; renderBudgetAndChart(); };
+            }
+          });
+        }
+
+        const catList = document.getElementById('catManageList');
+        catList.innerHTML = state.categories.map((c) => `
+          <div class="item">
+            <div style="flex:1;min-width:220px;">
+              <strong>${esc(c.emoji)} ${esc(c.name)}</strong>
+              <div class="checks" style="margin-top:6px;">
+                ${(c.subs || []).map((sub) => `<span class="badge">${esc(sub)} <button type="button" style="border:none;background:none;padding:0 2px;color:var(--danger);" data-del-sub="${c.id}|${esc(sub)}">×</button></span>`).join('')}
+              </div>
+            </div>
+            <div class="row" style="gap:6px;">
+              <input type="text" placeholder="サブ追加" data-sub-input="${c.id}" style="width:120px;" />
+              <button type="button" data-add-sub="${c.id}">追加</button>
+              ${state.categories.length > 1 ? `<button type="button" class="danger" data-del-cat="${c.id}">削除</button>` : ''}
+            </div>
+          </div>
+        `).join('');
+
+        catList.querySelectorAll('[data-add-sub]').forEach((btn) => {
+          btn.onclick = () => {
+            const id = btn.dataset.addSub;
+            const inp = catList.querySelector(`[data-sub-input="${id}"]`);
+            const val = inp.value.trim();
+            if (!val) return;
+            const cat = state.categories.find((x) => x.id === id);
+            cat.subs = cat.subs || [];
+            if (!cat.subs.includes(val)) cat.subs.push(val);
+            commitState('サブカテゴリーを追加しました');
+          };
+        });
+        catList.querySelectorAll('[data-del-sub]').forEach((btn) => {
+          btn.onclick = () => {
+            const [id, sub] = btn.dataset.delSub.split('|');
+            const cat = state.categories.find((x) => x.id === id);
+            cat.subs = (cat.subs || []).filter((s) => s !== sub);
+            commitState('サブカテゴリーを削除しました');
+          };
+        });
+        catList.querySelectorAll('[data-del-cat]').forEach((btn) => {
+          btn.onclick = () => {
+            state.categories = state.categories.filter((x) => x.id !== btn.dataset.delCat);
+            if (chartParentCatId === btn.dataset.delCat) chartParentCatId = null;
+            commitState('カテゴリーを削除しました');
+          };
+        });
+      }
+
+      function renderSettle() {
+        const mBox = document.getElementById('memberList');
+        mBox.innerHTML = state.members.map((m) => `
+          <span class="check-chip">
+            ${esc(m)}
+            ${state.members.length > 1 ? `<button type="button" style="border:none;background:none;padding:0;color:var(--danger);" data-del-member="${esc(m)}">×</button>` : ''}
+          </span>
+        `).join('');
+        mBox.querySelectorAll('[data-del-member]').forEach((btn) => {
+          btn.onclick = () => {
+            const name = btn.dataset.delMember;
+            const used = state.expenses.some((e) => e.payer === name || (e.targets || []).includes(name));
+            if (used) { toast('支出データで使われているメンバーは削除できません'); return; }
+            state.members = state.members.filter((x) => x !== name);
+            commitState('メンバーを削除しました');
+          };
+        });
+
+        const { paid, share, balance, transfers } = computeSettlement();
+        const settledMap = state.settledTransfers[state.currentMonth] || {};
+        const pending = transfers.filter((t) => !settledMap[`${t.from}->${t.to}`]);
+        const done = transfers.filter((t) => settledMap[`${t.from}->${t.to}`]);
+
+        const tBox = document.getElementById('transferList');
+        tBox.innerHTML = pending.length ? pending.map((t) => `
+          <div class="item">
+            <div><strong>${esc(t.from)} → ${esc(t.to)}</strong> <strong style="color:var(--primary)">${yen(t.amount)}</strong></div>
+            <button type="button" class="ok" data-settle-key="${esc(t.from)}->${esc(t.to)}">✓ 精算済みにする</button>
+          </div>
+        `).join('') : '<div class="badge ok">✓ 今月の送金精算は完了しています</div>';
+        tBox.querySelectorAll('[data-settle-key]').forEach((btn) => {
+          btn.onclick = () => {
+            state.settledTransfers[state.currentMonth] = state.settledTransfers[state.currentMonth] || {};
+            state.settledTransfers[state.currentMonth][btn.dataset.settleKey] = new Date().toLocaleString('ja-JP');
+            commitState('精算済みにしました');
+          };
+        });
+
+        const dBox = document.getElementById('settledTransfersList');
+        dBox.innerHTML = done.length ? done.map((t) => {
+          const key = `${t.from}->${t.to}`;
+          return `<div class="item">
+            <div><span class="badge ok">✓ 精算済み</span> <s>${esc(t.from)} → ${esc(t.to)} ${yen(t.amount)}</s> <span class="muted">(${esc(settledMap[key])})</span></div>
+            <button type="button" data-unsettle-key="${esc(key)}">戻す</button>
+          </div>`;
+        }).join('') : '<div class="muted">精算済みの送金履歴はありません。</div>';
+        dBox.querySelectorAll('[data-unsettle-key]').forEach((btn) => {
+          btn.onclick = () => {
+            delete state.settledTransfers[state.currentMonth][btn.dataset.unsettleKey];
+            commitState('未精算に戻しました');
+          };
+        });
+
+        document.getElementById('memberStatsList').innerHTML = state.members.map((m) => {
+          const b = balance[m] || 0;
+          return `<div class="item">
+            <strong>${esc(m)}</strong>
+            <div class="muted">支払: ${yen(paid[m] || 0)} / 負担: ${yen(share[m] || 0)} / 差額: <strong style="color:${b >= 0 ? 'var(--ok)' : 'var(--danger)'}">${b >= 0 ? '+' : ''}${yen(b)}</strong></div>
+          </div>`;
+        }).join('');
+
+        document.getElementById('settleAllBtn').onclick = () => {
+          state.settledTransfers[state.currentMonth] = state.settledTransfers[state.currentMonth] || {};
+          transfers.forEach((t) => { state.settledTransfers[state.currentMonth][`${t.from}->${t.to}`] = new Date().toLocaleString('ja-JP'); });
+          commitState('すべて精算済みにしました');
+        };
+        document.getElementById('copySettleBtn').onclick = () => {
+          const lines = [`【${state.currentMonth} 精算プラン】`];
+          if (!transfers.length) lines.push('精算不要です');
+          transfers.forEach((t) => {
+            const ok = settledMap[`${t.from}->${t.to}`] ? '（済）' : '';
+            lines.push(`${t.from} → ${t.to}：${yen(t.amount)}${ok}`);
+          });
+          navigator.clipboard?.writeText(lines.join('\n')).then(() => toast('LINE用にコピーしました')).catch(() => toast('コピーできませんでした'));
+        };
+      }
+
+      function populateModalSelects(exp = null) {
+        const catSel = document.getElementById('expCat');
+        catSel.innerHTML = state.categories.map((c) => `<option value="${c.id}">${esc(c.emoji)} ${esc(c.name)}</option>`).join('');
+        catSel.value = exp ? exp.categoryId : state.categories[0].id;
+
+        const fillSubs = (selectedSub) => {
+          const cat = getCat(catSel.value);
+          const subSel = document.getElementById('expSubCat');
+          const subs = (cat.subs && cat.subs.length) ? cat.subs : ['一般'];
+          subSel.innerHTML = subs.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
+          if (selectedSub && subs.includes(selectedSub)) subSel.value = selectedSub;
+        };
+        fillSubs(exp ? exp.subCategory : null);
+        catSel.onchange = () => fillSubs(null);
+
+        const payerSel = document.getElementById('expPayer');
+        payerSel.innerHTML = state.members.map((m) => `<option value="${esc(m)}">${esc(m)}</option>`).join('');
+        payerSel.value = exp ? exp.payer : state.members[0];
+
+        const targetsBox = document.getElementById('expTargets');
+        const activeTargets = exp ? (exp.targets || []) : state.members.slice();
+        targetsBox.innerHTML = state.members.map((m) => `
+          <label class="check-chip"><input type="checkbox" name="expTarget" value="${esc(m)}" ${activeTargets.includes(m) ? 'checked' : ''} /> ${esc(m)}</label>
+        `).join('');
+
+        const updatePreview = () => {
+          const amt = Number(document.getElementById('expAmount').value) || 0;
+          const checked = [...targetsBox.querySelectorAll('input:checked')].map((i) => i.value);
+          const type = document.querySelector('input[name="expType"]:checked').value;
+          if (!checked.length) {
+            document.getElementById('perPersonPreview').textContent = '対象者を1人以上選んでください';
+          } else if (type === 'advance') {
+            document.getElementById('perPersonPreview').textContent = `立て替え：${checked.join('・')} が ${yen(amt)} を負担`;
+          } else {
+            document.getElementById('perPersonPreview').textContent = `割り勘：1人あたり約 ${yen(amt / checked.length)}（${checked.length}人）`;
+          }
+        };
+        targetsBox.querySelectorAll('input').forEach((i) => { i.onchange = updatePreview; });
+        document.getElementById('expAmount').oninput = updatePreview;
+        document.querySelectorAll('input[name="expType"]').forEach((r) => { r.onchange = updatePreview; });
+        updatePreview();
+      }
+
+      function openExpenseModal(id = null) {
+        editingExpenseId = id;
+        const exp = id ? state.expenses.find((x) => x.id === id) : null;
+        document.getElementById('modalTitle').textContent = exp ? '支出を編集' : '支出を追加';
+        document.querySelectorAll('input[name="expType"]').forEach((r) => { r.checked = r.value === (exp ? exp.type : 'split'); });
+        document.getElementById('expTitle').value = exp ? exp.title : '';
+        document.getElementById('expAmount').value = exp ? exp.amount : '';
+        document.getElementById('expSettled').checked = exp ? !!exp.settled : false;
+        populateModalSelects(exp);
+        document.getElementById('expenseModal').classList.add('open');
+      }
+
+      function openSyncModal() {
+        document.getElementById('cfgUrl').value = syncCfg.url || '';
+        document.getElementById('cfgKey').value = syncCfg.key || '';
+        document.getElementById('cfgTable').value = syncCfg.table || 'app_rooms';
+        document.getElementById('cfgRoom').value = syncCfg.roomId || '';
+        document.getElementById('cfgPollSec').value = syncCfg.pollSec ?? 15;
+        document.getElementById('syncModal').classList.add('open');
+      }
+
+      function shiftMonth(delta) {
+        const [y, m] = state.currentMonth.split('-').map(Number);
+        const d = new Date(y, m - 1 + delta, 1);
+        state.currentMonth = `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+        saveLocalState(); renderAll();
+      }
+
+      function renderAll() {
+        renderHeader();
+        renderCalendar();
+        renderBudgetAndChart();
+        renderSettle();
+      }
+
+      document.getElementById('prevMonth').onclick = () => shiftMonth(-1);
+      document.getElementById('nextMonth').onclick = () => shiftMonth(1);
+      document.getElementById('todayMonth').onclick = () => {
+        state.currentMonth = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
+        state.selectedDate = todayKey;
+        saveLocalState(); renderAll();
+      };
+      document.querySelectorAll('.tabs button').forEach((btn) => {
+        btn.onclick = () => {
+          document.querySelectorAll('.tabs button').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          ['calendar', 'budget', 'settle'].forEach((t) => {
+            document.getElementById('tab-' + t).style.display = (t === btn.dataset.tab) ? 'block' : 'none';
+          });
+        };
+      });
+      document.getElementById('openAddModal').onclick = () => openExpenseModal(null);
+      document.getElementById('closeModalBtn').onclick = () => document.getElementById('expenseModal').classList.remove('open');
+      document.querySelectorAll('.quick-amt').forEach((b) => {
+        b.onclick = () => {
+          const inp = document.getElementById('expAmount');
+          inp.value = (Number(inp.value) || 0) + Number(b.dataset.add);
+          inp.dispatchEvent(new Event('input'));
+        };
+      });
+      document.getElementById('saveExpenseBtn').onclick = () => {
+        const amount = Number(document.getElementById('expAmount').value);
+        const targets = [...document.querySelectorAll('#expTargets input:checked')].map((i) => i.value);
+        if (!amount || amount <= 0) { toast('金額を入力してください'); return; }
+        if (!targets.length) { toast('対象者を1人以上選んでください'); return; }
+        const payload = {
+          id: editingExpenseId || ('exp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
+          date: editingExpenseId ? (state.expenses.find((x) => x.id === editingExpenseId)?.date || state.selectedDate) : state.selectedDate,
+          type: document.querySelector('input[name="expType"]:checked').value,
+          title: document.getElementById('expTitle').value.trim() || '支出',
+          amount,
+          categoryId: document.getElementById('expCat').value,
+          subCategory: document.getElementById('expSubCat').value,
+          payer: document.getElementById('expPayer').value,
+          targets,
+          settled: document.getElementById('expSettled').checked
+        };
+        if (editingExpenseId) {
+          state.expenses = state.expenses.map((x) => x.id === editingExpenseId ? payload : x);
+        } else {
+          state.expenses.push(payload);
+        }
+        document.getElementById('expenseModal').classList.remove('open');
+        commitState('保存しました');
+      };
+      document.getElementById('saveBudgetBtn').onclick = () => {
+        state.defaultBudget = Number(document.getElementById('defaultBudgetInput').value) || 0;
+        const mVal = document.getElementById('monthBudgetInput').value;
+        if (mVal === '') delete state.monthBudgets[state.currentMonth];
+        else state.monthBudgets[state.currentMonth] = Number(mVal) || 0;
+        commitState('予算を保存しました');
+      };
+      document.getElementById('backToParentChart').onclick = () => { chartParentCatId = null; renderBudgetAndChart(); };
+      document.getElementById('addCatBtn').onclick = () => {
+        const name = document.getElementById('newCatName').value.trim();
+        if (!name) return;
+        state.categories.push({
+          id: 'cat_' + Date.now(),
+          emoji: document.getElementById('newCatEmoji').value.trim() || '📁',
+          name,
+          color: document.getElementById('newCatColor').value || '#6366f1',
+          subs: ['一般']
+        });
+        document.getElementById('newCatName').value = '';
+        commitState('親カテゴリーを追加しました');
+      };
+      document.getElementById('addMemberBtn').onclick = () => {
+        const inp = document.getElementById('newMemberName');
+        const name = inp.value.trim();
+        if (!name || state.members.includes(name)) return;
+        state.members.push(name);
+        inp.value = '';
+        commitState('メンバーを追加しました');
+      };
+
+      // 同期モーダル操作
+      document.getElementById('openSyncModalBtn').onclick = openSyncModal;
+      document.getElementById('closeSyncModalBtn').onclick = () => document.getElementById('syncModal').classList.remove('open');
+      document.getElementById('pullNowBtn').onclick = () => pullFromCloud(true);
+      document.getElementById('saveSyncCfgBtn').onclick = async () => {
+        syncCfg = {
+          url: document.getElementById('cfgUrl').value.trim(),
+          key: document.getElementById('cfgKey').value.trim(),
+          table: (document.getElementById('cfgTable').value.trim() || 'app_rooms'),
+          roomId: document.getElementById('cfgRoom').value.trim(),
+          pollSec: Math.max(0, Number(document.getElementById('cfgPollSec').value) || 0)
+        };
+        if (!hasSyncConfig()) {
+          toast('URL・公開キー・合言葉を入力してください');
+          return;
+        }
+        saveConfig();
+        restartPolling();
+        document.getElementById('syncModal').classList.remove('open');
+        await pullFromCloud(true);
+      };
+      document.getElementById('uploadLocalToCloudBtn').onclick = async () => {
+        syncCfg = {
+          url: document.getElementById('cfgUrl').value.trim(),
+          key: document.getElementById('cfgKey').value.trim(),
+          table: (document.getElementById('cfgTable').value.trim() || 'app_rooms'),
+          roomId: document.getElementById('cfgRoom').value.trim(),
+          pollSec: Math.max(0, Number(document.getElementById('cfgPollSec').value) || 0)
+        };
+        if (!hasSyncConfig()) {
+          toast('URL・公開キー・合言葉を入力してください');
+          return;
+        }
+        saveConfig();
+        restartPolling();
+        document.getElementById('syncModal').classList.remove('open');
+        await commitState('現在のローカルデータを送信しました');
+      };
+      document.getElementById('clearSyncCfgBtn').onclick = () => {
+        syncCfg = defaultConfig();
+        saveConfig();
+        restartPolling();
+        document.getElementById('syncModal').classList.remove('open');
+        renderHeader();
+        toast('クラウド連携を解除しました');
+      };
+
+      renderAll();
+      restartPolling();
+      if (hasSyncConfig()) pullFromCloud(false);
+    })();
+  </script>
+</body>
+</html>
